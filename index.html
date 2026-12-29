@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>English Teacher Timetable</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  body { font-family: Arial, sans-serif; background: #f0f4f8; margin: 15px; }
+  h1 { color: #2c3e50; text-align: center; font-size: 22px; }
+  .box { max-width: 1000px; margin: auto; background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+  input, button { padding: 10px; margin: 4px 0; border-radius: 6px; border: 1px solid #ccc; font-size: 15px; width: 100%; box-sizing: border-box; }
+  button { background: #27ae60; color: white; border: none; cursor: pointer; }
+  button:hover { background: #219150; }
+  table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
+  th, td { padding: 6px; border: 1px solid #ddd; text-align: center; }
+  th { background: #2c3e50; color: white; }
+  tr.soon { background: #ffe6e6; }
+  tr.ongoing { background: #e6ffe6; }
+  .wa { background: #25D366; color: white; padding: 5px 8px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 12px; }
+  .del { background: #e74c3c; color: white; border: none; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  label { font-size: 13px; color: #555; display: block; margin-top: 8px; }
+  .notify-btn { background: #2980b9; margin-top: 10px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row > div { flex: 1; min-width: 140px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>📚 English Teacher Timetable</h1>
+
+  <button class="notify-btn" onclick="enableNotifications()">🔔 Enable Phone Notifications</button>
+
+  <div class="row">
+    <div>
+      <label>Student Name</label>
+      <input id="name" placeholder="Student Name">
+    </div>
+    <div>
+      <label>Date</label>
+      <input id="date" type="date">
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label>From (Start)</label>
+      <input id="from" type="time">
+    </div>
+    <div>
+      <label>To (End)</label>
+      <input id="to" type="time">
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label>Phone (WhatsApp)</label>
+      <input id="phone" placeholder="01xxxxxxxxx">
+    </div>
+    <div>
+      <label>Email (optional)</label>
+      <input id="email" type="email" placeholder="student@email.com">
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label>⏰ Remind Before (minutes)</label>
+      <input id="remindBefore" type="number" value="60" min="1">
+    </div>
+  </div>
+
+  <button onclick="addStudent()">➕ Add Student</button>
+
+  <table id="tbl">
+    <thead>
+      <tr>
+        <th>Student</th>
+        <th>Date</th>
+        <th>From</th>
+        <th>To</th>
+        <th>Status</th>
+        <th>Notify</th>
+        <th>Delete</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script>
+let students = JSON.parse(localStorage.getItem('students') || '[]');
+
+function save() { localStorage.setItem('students', JSON.stringify(students)); }
+
+function addStudent() {
+  const name = document.getElementById('name').value.trim();
+  const date = document.getElementById('date').value;
+  const from = document.getElementById('from').value;
+  const to = document.getElementById('to').value;
+  const phone = document.getElementById('phone').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const remindBefore = parseInt(document.getElementById('remindBefore').value) || 60;
+
+  if (!name || !date || !from || !to) {
+    alert('Please fill Name, Date, From and To');
+    return;
+  }
+  if (to <= from) {
+    alert('End time (To) must be after start time (From)');
+    return;
+  }
+
+  students.push({ name, date, from, to, phone, email, remindBefore, alerted: false });
+  save();
+  render();
+
+  document.getElementById('name').value = '';
+  document.getElementById('phone').value = '';
+  document.getElementById('email').value = '';
+}
+
+function del(i) { students.splice(i, 1); save(); render(); }
+
+function render() {
+  const tbody = document.querySelector('#tbl tbody');
+  tbody.innerHTML = '';
+  const now = new Date();
+
+  students.forEach((s, i) => {
+    const start = new Date(s.date + 'T' + s.from);
+    const end = new Date(s.date + 'T' + s.to);
+    const minsToStart = Math.round((start - now) / 60000);
+    const minsToEnd = Math.round((end - now) / 60000);
+    const lead = s.remindBefore || 60;
+
+    let status = '✅ Normal';
+    let rowClass = '';
+
+    if (minsToEnd < 0) {
+      status = '⏰ Past';
+    } else if (minsToStart <= 0 && minsToEnd >= 0) {
+      status = '🟢 Ongoing';
+      rowClass = 'ongoing';
+    } else if (minsToStart > 0 && minsToStart <= lead) {
+      status = '🔔 Soon (' + minsToStart + ' min)';
+      rowClass = 'soon';
+    }
+
+    const tr = document.createElement('tr');
+    tr.className = rowClass;
+    tr.innerHTML = `
+      <td>${s.name}</td>
+      <td>${s.date}</td>
+      <td>${s.from}</td>
+      <td>${s.to}</td>
+      <td>${status}</td>
+      <td><button class="wa" onclick="notifyStudent(${i})">🔔 Notify</button></td>
+      <td><button class="del" onclick="del(${i})">🗑</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function enableNotifications() {
+  if (!('Notification' in window)) {
+    alert('Notifications not supported on this device');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') {
+    alert('✅ Phone notifications enabled!');
+    new Notification('English Timetable', {
+      body: 'Notifications are now active 🔔',
+      icon: 'icon.png'
+    });
+  } else {
+    alert('❌ Notifications blocked. Please allow from browser settings.');
+  }
+}
+
+function sendPhoneNotification(title, body) {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification(title, { body: body, icon: 'icon.png' });
+    return true;
+  }
+  return false;
+}
+
+function sendWhatsApp(s) {
+  if (!s.phone) return false;
+  const phone = s.phone.replace(/^0/, '2').replace(/\s/g, '');
+  const msg = encodeURIComponent(
+    `Hello ${s.name}! Reminder: your English lesson is on ${s.date} from ${s.from} to ${s.to}.`
+  );
+  window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
+  return true;
+}
+
+function sendEmail(s) {
+  if (!s.email) return false;
+  const subject = encodeURIComponent('English Lesson Reminder');
+  const body = encodeURIComponent(
+    `Hello ${s.name},\n\nReminder: your English lesson is on ${s.date} from ${s.from} to ${s.to}.\n\nSee you!`
+  );
+  window.open(`mailto:${s.email}?subject=${subject}&body=${body}`, '_blank');
+  return true;
+}
+
+function notifyStudent(i) {
+  const s = students[i];
+  const now = new Date();
+  const start = new Date(s.date + 'T' + s.from);
+  const minsLeft = Math.round((start - now) / 60000);
+
+  const msg = `Student: ${s.name}\nDate: ${s.date}\nFrom: ${s.from}\nTo: ${s.to}\nStarts in: ${minsLeft} minutes`;
+
+  if (sendPhoneNotification('🔔 Lesson Reminder', msg)) {
+  } else if (sendWhatsApp(s)) {
+  } else if (sendEmail(s)) {
+  } else {
+    alert('🔔 Reminder:\n\n' + msg);
+  }
+}
+
+function checkAlarm() {
+  const now = new Date();
+  students.forEach((s, i) => {
+    const start = new Date(s.date + 'T' + s.from);
+    const minsLeft = Math.round((start - now) / 60000);
+    const lead = s.remindBefore || 60;
+
+    if (minsLeft >= 0 && minsLeft <= lead && !s.alerted) {
+      s.alerted = true;
+      save();
+      beep();
+      notifyStudent(i);
+    }
+  });
+}
+
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.3, 0.6].forEach(t => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880;
+      o.start(ctx.currentTime + t);
+      o.stop(ctx.currentTime + t + 0.15);
+    });
+  } catch(e) {}
+}
+
+render();
+setInterval(() => { render(); checkAlarm(); }, 60000);
+</script>
+</body>
+</html>
